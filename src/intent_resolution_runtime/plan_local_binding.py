@@ -166,10 +166,10 @@ class CandidatePlanOutput(_CanonicalPlanLocalRecord):
             return cls(
                 outcome=CapabilityOutcome.from_primitive(obj["outcome"]),
                 output_name=obj["output_name"],
-                evidence_ref=StableRef.from_primitive(obj["evidence_ref"]),
+                evidence_ref=StableRef.from_primitive(obj["evidence_ref"], field=cls.SCHEMA + ".evidence_ref"),
                 value=obj["value"],
-                proposer_ref=StableRef.from_primitive(obj["proposer_ref"]),
-                proposal_event_ref=StableRef.from_primitive(obj["proposal_event_ref"]),
+                proposer_ref=StableRef.from_primitive(obj["proposer_ref"], field=cls.SCHEMA + ".proposer_ref"),
+                proposal_event_ref=StableRef.from_primitive(obj["proposal_event_ref"], field=cls.SCHEMA + ".proposal_event_ref"),
             )
         except ValidationError as exc:
             raise SerializationError("invalid candidate plan output") from exc
@@ -226,9 +226,9 @@ class AdmittedPlanOutput(_CanonicalPlanLocalRecord):
         try:
             return cls(
                 candidate=CandidatePlanOutput.from_primitive(obj["candidate"]),
-                resolver_ref=StableRef.from_primitive(obj["resolver_ref"]),
-                admission_event_ref=StableRef.from_primitive(obj["admission_event_ref"]),
-                assessment_identity=RecordIdentity.from_primitive(obj["assessment_identity"]),
+                resolver_ref=StableRef.from_primitive(obj["resolver_ref"], field=cls.SCHEMA + ".resolver_ref"),
+                admission_event_ref=StableRef.from_primitive(obj["admission_event_ref"], field=cls.SCHEMA + ".admission_event_ref"),
+                assessment_identity=RecordIdentity.from_primitive(obj["assessment_identity"], field=cls.SCHEMA + ".assessment_identity"),
             )
         except ValidationError as exc:
             raise SerializationError("invalid admitted plan output") from exc
@@ -404,7 +404,7 @@ class PlanLocalBinding(_CanonicalPlanLocalRecord):
             return cls(
                 admitted_output=AdmittedPlanOutput.from_primitive(obj["admitted_output"]),
                 admitted_rule=AdmittedBindingRule.from_primitive(obj["admitted_rule"]),
-                consumer_step_ref=StableRef.from_primitive(obj["consumer_step_ref"]),
+                consumer_step_ref=StableRef.from_primitive(obj["consumer_step_ref"], field=cls.SCHEMA + ".consumer_step_ref"),
                 input_name=obj["input_name"],
                 bound_value=BoundValue.from_primitive(obj["bound_value"]),
             )
