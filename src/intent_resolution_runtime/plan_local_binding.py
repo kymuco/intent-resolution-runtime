@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from .binding import (
     BindingAttribution,
@@ -23,12 +23,14 @@ from .binding import (
 )
 from .binding_rule_admission import AdmittedBindingRule
 from .canonical import canonical_json_bytes, parse_json_object
+from .context import EvidenceRelation, SourceAttribution
 from .errors import SerializationError, ValidationError
 from .identity import RecordIdentity, identity_for_bytes
 from .intent import StableRef
 from .outcome import (
     CapabilityOutcome,
     OutcomeCompletionState,
+    OutcomeEvidence,
     OutcomeLifecycleState,
 )
 from .work import WorkPlan, WorkSymbolicInput
@@ -40,14 +42,13 @@ def _require(condition: bool, message: str) -> None:
 
 
 def _text(value: object, field: str) -> None:
-    _require(
-        type(value) is str and bool(value.strip())
-        and not any(0xD800 <= ord(ch) <= 0xDFFF for ch in value),
-        field + " must be nonempty Unicode text",
-    )
+    if type(value) is not str or not value.strip() or any(
+        0xD800 <= ord(ch) <= 0xDFFF for ch in value
+    ):
+        raise ValidationError(field + " must be nonempty Unicode text")
 
 
-def _fields(value: object, schema: str, keys: set[str]) -> dict:
+def _fields(value: object, schema: str, keys: set[str]) -> dict[str, Any]:
     if (type(value) is not dict or set(value) != keys | {"schema"}
             or value["schema"] != schema):
         raise SerializationError("invalid " + schema)
@@ -106,8 +107,6 @@ class CandidatePlanOutput(_CanonicalPlanLocalRecord):
         )
         evidence = self.evidence
         _require(evidence.scope == attempt.work_step.scope, "foreign output evidence scope")
-        from .evidence import EvidenceRelation
-
         _require(evidence.relation is EvidenceRelation.SUPPORTS, "non-supporting output evidence")
         symbol = self.symbolic_reference
         match = attempt.capability_match
@@ -130,7 +129,7 @@ class CandidatePlanOutput(_CanonicalPlanLocalRecord):
                  "output contract semantics differ")
 
     @property
-    def evidence(self):
+    def evidence(self) -> OutcomeEvidence:
         values = tuple(
             item for item in self.outcome.evidence if item.evidence_ref == self.evidence_ref
         )
@@ -201,6 +200,10 @@ class AdmittedPlanOutput(_CanonicalPlanLocalRecord):
                  and type(self.admission_event_ref) is StableRef, "exact admission refs required")
         _require(type(self.assessment_identity) is RecordIdentity, "assessment identity required")
         outcome = self.candidate.outcome
+        _require(self.assessment_identity not in (
+            outcome.identity, self.candidate.evidence.identity,
+            self.candidate.identity, self.candidate.evidence.source_identity,
+        ), "distinct external assessment material required")
         _require(self.admission_event_ref not in (
             self.candidate.proposal_event_ref, outcome.attribution.outcome_event_ref,
             outcome.attempt.attribution.attempt_event_ref,
@@ -333,8 +336,6 @@ def bind_admitted_plan_output(
         candidate.outcome.attribution.outcome_event_ref,
         candidate.outcome.attempt.attribution.attempt_event_ref,
     ), "binding evaluation must be a distinct occurrence")
-    from .intent import SourceAttribution
-
     binding_input = BindingInput(
         resolved_intent_identity=plan.resolved_intent_identity,
         input_ref=StableRef("irr.plan_local_binding_input", admitted_output.identity.digest),
@@ -348,7 +349,8 @@ def bind_admitted_plan_output(
         evidence_refs=expected.required_evidence_refs,
     )
     value = evaluate_binding(expected, (binding_input,), attribution=attribution)
-    _require(type(value) is BoundValue, "exact local binding unexpectedly unresolved")
+    if type(value) is not BoundValue:
+        raise ValidationError("exact local binding unexpectedly unresolved")
     return value
 
 
