@@ -354,10 +354,86 @@ def bind_admitted_plan_output(
     return value
 
 
+@dataclass(frozen=True, slots=True)
+class PlanLocalBinding(_CanonicalPlanLocalRecord):
+    """Replayable proof bundle for one consumer input, not a readiness grant."""
+
+    SCHEMA: ClassVar[str] = "irr.plan_local_binding.v1"
+
+    admitted_output: AdmittedPlanOutput
+    admitted_rule: AdmittedBindingRule
+    consumer_step_ref: StableRef
+    input_name: str
+    bound_value: BoundValue
+
+    def __post_init__(self) -> None:
+        _require(type(self.admitted_output) is AdmittedPlanOutput
+                 and type(self.admitted_rule) is AdmittedBindingRule
+                 and type(self.bound_value) is BoundValue,
+                 "exact plan-local binding lineage required")
+        plan = self.admitted_output.candidate.outcome.attempt.capability_evaluation.requirement.work_plan
+        replayed = bind_admitted_plan_output(
+            plan, self.consumer_step_ref, self.input_name,
+            self.admitted_output, self.admitted_rule,
+            attribution=self.bound_value.binding_attribution,
+        )
+        _require(replayed == self.bound_value, "plan-local BoundValue replay differs")
+
+    def to_primitive(self) -> dict[str, object]:
+        return {
+            "schema": self.SCHEMA,
+            "admitted_output": self.admitted_output.to_primitive(),
+            "admitted_rule": self.admitted_rule.to_primitive(),
+            "consumer_step_ref": self.consumer_step_ref.to_primitive(),
+            "input_name": self.input_name,
+            "bound_value": self.bound_value.to_primitive(),
+        }
+
+    @classmethod
+    def from_primitive(cls, value: object) -> PlanLocalBinding:
+        obj = _fields(value, cls.SCHEMA, {
+            "admitted_output", "admitted_rule", "consumer_step_ref",
+            "input_name", "bound_value",
+        })
+        try:
+            return cls(
+                admitted_output=AdmittedPlanOutput.from_primitive(obj["admitted_output"]),
+                admitted_rule=AdmittedBindingRule.from_primitive(obj["admitted_rule"]),
+                consumer_step_ref=StableRef.from_primitive(obj["consumer_step_ref"]),
+                input_name=obj["input_name"],
+                bound_value=BoundValue.from_primitive(obj["bound_value"]),
+            )
+        except ValidationError as exc:
+            raise SerializationError("invalid plan-local binding") from exc
+
+    @classmethod
+    def from_json_bytes(cls, data: bytes | bytearray | memoryview) -> PlanLocalBinding:
+        return cls.from_primitive(parse_json_object(data))
+
+
+def build_plan_local_binding(
+    plan: WorkPlan, consumer_step_ref: StableRef, input_name: str,
+    admitted_output: AdmittedPlanOutput,
+    admitted_rule: AdmittedBindingRule,
+    *,
+    attribution: BindingAttribution,
+) -> PlanLocalBinding:
+    """Preserve both admission records and exact consumer input for cold replay."""
+    value = bind_admitted_plan_output(
+        plan, consumer_step_ref, input_name, admitted_output, admitted_rule,
+        attribution=attribution,
+    )
+    return PlanLocalBinding(
+        admitted_output, admitted_rule, consumer_step_ref, input_name, value,
+    )
+
+
 __all__ = (
     "AdmittedPlanOutput",
     "CandidatePlanOutput",
+    "PlanLocalBinding",
     "admit_plan_output",
     "bind_admitted_plan_output",
+    "build_plan_local_binding",
     "build_plan_local_binding_rule",
 )
