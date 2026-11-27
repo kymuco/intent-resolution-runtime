@@ -478,6 +478,14 @@ for _ir_type in (
 del _ir_type, _seal_ir_type
 
 
+from .plan_local_binding import (
+    AdmittedPlanOutput,
+    CandidatePlanOutput,
+    admit_plan_output,
+    bind_admitted_plan_output,
+    build_plan_local_binding_rule,
+)
+
 __all__ = [
     "IRR_CAPABILITY_MATCH_ENGINE_CONTRACT_VERSION",
     "IRR_CAPABILITY_MATCH_EVENT_NAMESPACE",
@@ -487,6 +495,7 @@ __all__ = [
     "IRR_MECHANICAL_CAPABILITY_MATCHER_VALUE",
     "MAX_HISTORY_PAGE_SIZE",
     "AdmittedBindingRule",
+    "AdmittedPlanOutput",
     "AdmittedCapabilityCatalogSnapshot",
     "AdmittedCapabilityRequirement",
     "AdmittedHistoryRepository",
@@ -527,6 +536,7 @@ __all__ = [
     "BoundValue",
     "CandidateAttribution",
     "CandidateBindingRule",
+    "CandidatePlanOutput",
     "CandidateCapabilityCatalogSnapshot",
     "CandidateCapabilityRequirement",
     "CandidatePersistentDeduplicationContract",
@@ -711,6 +721,9 @@ __all__ = [
     "WorkerResultMaterial",
     "WorkerResultMaterialRole",
     "build_capability_invocation_request",
+    "admit_plan_output",
+    "bind_admitted_plan_output",
+    "build_plan_local_binding_rule",
     "build_capability_match_evaluation",
     "build_cognitive_provider_request",
     "build_deduplicated_capability_invocation_request",
