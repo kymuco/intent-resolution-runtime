@@ -201,7 +201,7 @@ def test_candidate_rejects_foreign_or_interrupted_evidence(field):
         )}
     elif field == "relation":
         kwargs = {"outcome": replace(
-            candidate.outcome, evidence=(replace(candidate.evidence, relation=EvidenceRelation.CONTRADICTS),),
+            candidate.outcome, evidence=(replace(candidate.evidence, relation=EvidenceRelation.WEAKENS),),
         )}
     else:
         kwargs = {"outcome": replace(
@@ -302,3 +302,9 @@ def test_distinct_assessment_required():
             candidate, ref("resolver"), ref("admission"),
             candidate.evidence.source_identity,
         )
+
+
+@pytest.mark.parametrize("record", [CandidatePlanOutput, AdmittedPlanOutput, PlanLocalBinding])
+def test_new_canonical_types_are_closed(record):
+    with pytest.raises(TypeError, match="closed IR type"):
+        type("Forged" + record.__name__, (record,), {})
