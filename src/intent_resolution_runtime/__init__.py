@@ -481,8 +481,10 @@ del _ir_type, _seal_ir_type
 from .plan_local_binding import (
     AdmittedPlanOutput,
     CandidatePlanOutput,
+    PlanLocalBinding,
     admit_plan_output,
     bind_admitted_plan_output,
+    build_plan_local_binding,
     build_plan_local_binding_rule,
 )
 
@@ -537,6 +539,7 @@ __all__ = [
     "CandidateAttribution",
     "CandidateBindingRule",
     "CandidatePlanOutput",
+    "PlanLocalBinding",
     "CandidateCapabilityCatalogSnapshot",
     "CandidateCapabilityRequirement",
     "CandidatePersistentDeduplicationContract",
@@ -723,6 +726,7 @@ __all__ = [
     "build_capability_invocation_request",
     "admit_plan_output",
     "bind_admitted_plan_output",
+    "build_plan_local_binding",
     "build_plan_local_binding_rule",
     "build_capability_match_evaluation",
     "build_cognitive_provider_request",
