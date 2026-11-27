@@ -283,8 +283,8 @@ def _slot(
     _require(consumer.scope == attempt.work_step.scope,
              "cross-scope plan-local binding is unsupported in v1")
     inputs = tuple(item for item in consumer.inputs if item.name == input_name)
-    _require(len(inputs) == 1 and type(inputs[0]) is WorkSymbolicInput,
-             "exact symbolic consumer input required")
+    if len(inputs) != 1 or type(inputs[0]) is not WorkSymbolicInput:
+        raise ValidationError("exact symbolic consumer input required")
     symbol = candidate.symbolic_reference
     _require(inputs[0].reference == symbol, "producer/consumer symbolic slot differs")
     # WorkPlan validates unique producers and transitive dependency lineage.
@@ -330,6 +330,11 @@ def bind_admitted_plan_output(
     expected = build_plan_local_binding_rule(plan, consumer_step_ref, input_name, admitted_output)
     _require(admitted_rule.rule == expected, "admitted rule does not equal exact local output rule")
     candidate = admitted_output.candidate
+    _require(admitted_rule.admission_attribution.admission_event_ref not in (
+        candidate.proposal_event_ref, admitted_output.admission_event_ref,
+        candidate.outcome.attribution.outcome_event_ref,
+        candidate.outcome.attempt.attribution.attempt_event_ref,
+    ), "rule admission must be a distinct occurrence")
     _require(attribution.binding_event_ref not in (
         candidate.proposal_event_ref, admitted_output.admission_event_ref,
         admitted_rule.admission_attribution.admission_event_ref,
