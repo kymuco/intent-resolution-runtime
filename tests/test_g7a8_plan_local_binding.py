@@ -20,6 +20,7 @@ from intent_resolution_runtime import (
     OutcomeEffectCertainty,
     OutcomeEvidenceRole,
     OutcomeLifecycleState,
+    PlanLocalBinding,
     RecordIdentity,
     SerializationError,
     StableRef,
@@ -33,6 +34,7 @@ from intent_resolution_runtime import (
     admit_plan_output,
     bind_admitted_plan_output,
     build_capability_match_evaluation,
+    build_plan_local_binding,
     build_plan_local_binding_rule,
 )
 from tests.test_capability_outcome_ir import _effectful_attempt, _success_outcome
@@ -273,4 +275,30 @@ def test_same_proposal_and_admission_occurrence_refused_before_callback():
         admit_plan_output(
             candidate, resolver_ref=ref("resolver"),
             admission_event_ref=candidate.proposal_event_ref, admitter=never,
+        )
+
+
+def test_plan_local_binding_bundle_preserves_both_admissions():
+    plan, consumer, candidate = fixture()
+    admitted = admit(candidate)
+    rule = rule_for(plan, consumer, admitted)
+    bundle = build_plan_local_binding(
+        plan, consumer.step_ref, "label", admitted, rule,
+        attribution=BindingAttribution(ref("binder"), ref("binding")),
+    )
+    assert PlanLocalBinding.from_json_bytes(bundle.canonical_bytes()) == bundle
+    assert bundle.bound_value == bind(plan, consumer, admitted, rule)
+    assert bundle.admitted_rule == rule
+    with pytest.raises(ValidationError, match="exact symbolic consumer input"):
+        replace(bundle, input_name="foreign")
+    with pytest.raises(ValidationError, match="exact local output rule"):
+        replace(bundle, admitted_output=admit(replace(candidate, value="changed")))
+
+
+def test_distinct_assessment_required():
+    _, _, candidate = fixture()
+    with pytest.raises(ValidationError, match="distinct external assessment"):
+        AdmittedPlanOutput(
+            candidate, ref("resolver"), ref("admission"),
+            candidate.evidence.source_identity,
         )
