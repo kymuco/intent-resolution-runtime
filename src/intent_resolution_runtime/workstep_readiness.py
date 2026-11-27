@@ -154,11 +154,21 @@ def _data_only_allowed(outcome: CapabilityOutcome) -> bool:
 
 
 def _ordinary_dependency_satisfied(outcome: CapabilityOutcome) -> bool:
+    match = outcome.attempt.capability_match
+    descriptor = next(item for item in match.catalog_snapshot.descriptors
+                      if item.identity == match.capability_contract_identity
+                      and item.capability_ref == match.capability_ref)
+    unavoidable = {item.effect_ref for item in descriptor.effects
+                   if item.requirement is CapabilityEffectRequirement.UNAVOIDABLE}
+    required = {item.requested_effect_ref for item in match.effect_matches
+                if item.descriptor_effect_ref in unavoidable}
     return (
         outcome.lifecycle.state is OutcomeLifecycleState.NORMAL_PROTOCOL_COMPLETED
         and outcome.completion.state is OutcomeCompletionState.SATISFIED
         and not outcome.has_material_unknown
         and all(item.certainty is not OutcomeEffectCertainty.CONFIRMED_PARTIAL
+                and (item.requested_effect_ref not in required
+                     or item.certainty is OutcomeEffectCertainty.CONFIRMED_OCCURRED)
                 for item in outcome.effect_assessments)
     )
 
@@ -195,10 +205,14 @@ def derive_work_step_readiness(
         item.reference.slot_ref: step.step_ref for step in plan.steps for item in step.outputs
     }
     by_attempt: dict[StableRef, CapabilityAttempt] = {}
+    active_events: set[StableRef] = set()
     for attempt in attempts:
         _require(attempt.capability_evaluation.requirement.work_plan == plan,
                  "foreign active Attempt plan")
         _require(attempt.step_ref not in by_attempt, "competing active Attempts")
+        _require(attempt.attribution.attempt_event_ref not in active_events,
+                 "reused active Attempt event")
+        active_events.add(attempt.attribution.attempt_event_ref)
         by_attempt[attempt.step_ref] = attempt
 
     by_outcome: dict[StableRef, CapabilityOutcome] = {}
@@ -206,6 +220,9 @@ def derive_work_step_readiness(
         ref = active_outcome.attempt.step_ref
         _require(by_attempt.get(ref) == active_outcome.attempt, "orphaned or foreign Outcome")
         _require(ref not in by_outcome, "competing active Outcomes")
+        _require(active_outcome.attribution.outcome_event_ref not in active_events,
+                 "reused active Outcome event")
+        active_events.add(active_outcome.attribution.outcome_event_ref)
         by_outcome[ref] = active_outcome
 
     by_input: dict[tuple[StableRef, str], PlanLocalBinding] = {}
@@ -281,6 +298,7 @@ def derive_work_step_readiness(
         _require(admission.assessment_identity not in forbidden,
                  "dependency assessment must be separate material")
         _require(admission.admission_event_ref not in admission_events
+                 and admission.admission_event_ref not in active_events
                  and admission.admission_event_ref not in prior_events,
                  "duplicate or reused data dependency event")
         edge = consumer.step_ref, producer
