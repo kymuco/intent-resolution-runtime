@@ -330,6 +330,17 @@ from .worker_result import (
 )
 
 
+from .plan_local_binding import (
+    AdmittedPlanOutput,
+    CandidatePlanOutput,
+    PlanLocalBinding,
+    admit_plan_output,
+    bind_admitted_plan_output,
+    build_plan_local_binding,
+    build_plan_local_binding_rule,
+)
+
+
 def _seal_ir_type(base_type: type) -> None:
     base_name = base_type.__name__
 
@@ -375,6 +386,9 @@ for _ir_type in (
     BindingRuleAdmissionAttribution,
     CandidateBindingRule,
     AdmittedBindingRule,
+    CandidatePlanOutput,
+    AdmittedPlanOutput,
+    PlanLocalBinding,
     WorkLiteralInput,
     WorkSymbolicInput,
     WorkOutput,
@@ -478,15 +492,6 @@ for _ir_type in (
 del _ir_type, _seal_ir_type
 
 
-from .plan_local_binding import (
-    AdmittedPlanOutput,
-    CandidatePlanOutput,
-    PlanLocalBinding,
-    admit_plan_output,
-    bind_admitted_plan_output,
-    build_plan_local_binding,
-    build_plan_local_binding_rule,
-)
 
 __all__ = [
     "IRR_CAPABILITY_MATCH_ENGINE_CONTRACT_VERSION",
