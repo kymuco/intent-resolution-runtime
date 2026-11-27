@@ -202,11 +202,11 @@ def derive_work_step_readiness(
         by_attempt[attempt.step_ref] = attempt
 
     by_outcome: dict[StableRef, CapabilityOutcome] = {}
-    for outcome in outcomes:
-        ref = outcome.attempt.step_ref
-        _require(by_attempt.get(ref) == outcome.attempt, "orphaned or foreign Outcome")
+    for active_outcome in outcomes:
+        ref = active_outcome.attempt.step_ref
+        _require(by_attempt.get(ref) == active_outcome.attempt, "orphaned or foreign Outcome")
         _require(ref not in by_outcome, "competing active Outcomes")
-        by_outcome[ref] = outcome
+        by_outcome[ref] = active_outcome
 
     by_input: dict[tuple[StableRef, str], PlanLocalBinding] = {}
     by_slot: dict[StableRef, RecordIdentity] = {}
@@ -259,20 +259,30 @@ def derive_work_step_readiness(
         forbidden = {outcome.identity, outcome.attempt.identity, plan.identity}
         forbidden.update(item.identity for item in outcome.evidence)
         forbidden.update(item.source_identity for item in outcome.evidence)
+        prior_events = {
+            outcome.attribution.outcome_event_ref,
+            outcome.attempt.attribution.attempt_event_ref,
+        }
         for item in present:
             forbidden.update((
                 item.identity, item.admitted_output.identity,
                 item.admitted_output.candidate.identity,
                 item.admitted_output.assessment_identity,
-                item.admitted_rule.identity, item.bound_value.identity,
+                item.admitted_rule.identity, item.admitted_rule.rule.identity,
+                item.bound_value.identity,
+                *(value.identity for value in item.bound_value.binding_inputs),
+            ))
+            prior_events.update((
+                item.admitted_output.candidate.proposal_event_ref,
+                item.admitted_output.admission_event_ref,
+                item.admitted_rule.admission_attribution.admission_event_ref,
+                item.bound_value.binding_attribution.binding_event_ref,
             ))
         _require(admission.assessment_identity not in forbidden,
                  "dependency assessment must be separate material")
         _require(admission.admission_event_ref not in admission_events
-                 and admission.admission_event_ref not in (
-                     outcome.attribution.outcome_event_ref,
-                     outcome.attempt.attribution.attempt_event_ref,
-                 ), "duplicate or reused data dependency event")
+                 and admission.admission_event_ref not in prior_events,
+                 "duplicate or reused data dependency event")
         edge = consumer.step_ref, producer
         _require(edge not in released, "competing data dependency admissions")
         released.add(edge)
@@ -313,8 +323,8 @@ def derive_work_step_readiness(
                 continue
             bound: BoundValue | None
             if symbol.reference.slot_ref in producer_by_slot:
-                binding = by_input.get((ref, symbol.name))
-                bound = None if binding is None else binding.bound_value
+                local_binding = by_input.get((ref, symbol.name))
+                bound = None if local_binding is None else local_binding.bound_value
             else:
                 bound = external_values.get(symbol.reference.slot_ref)
             if bound is None:
