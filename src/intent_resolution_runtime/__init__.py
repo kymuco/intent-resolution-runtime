@@ -341,6 +341,13 @@ from .plan_local_binding import (
 )
 
 
+from .workstep_readiness import (
+    AdmittedDataDependency,
+    WorkStepReadiness,
+    derive_work_step_readiness,
+)
+
+
 def _seal_ir_type(base_type: type) -> None:
     base_name = base_type.__name__
 
@@ -389,6 +396,7 @@ for _ir_type in (
     CandidatePlanOutput,
     AdmittedPlanOutput,
     PlanLocalBinding,
+    AdmittedDataDependency,
     WorkLiteralInput,
     WorkSymbolicInput,
     WorkOutput,
@@ -503,6 +511,7 @@ __all__ = [
     "MAX_HISTORY_PAGE_SIZE",
     "AdmittedBindingRule",
     "AdmittedPlanOutput",
+    "AdmittedDataDependency",
     "AdmittedCapabilityCatalogSnapshot",
     "AdmittedCapabilityRequirement",
     "AdmittedHistoryRepository",
@@ -700,6 +709,7 @@ __all__ = [
     "TemporalBasisRecord",
     "ValidationError",
     "WorkBindingFrontier",
+    "WorkStepReadiness",
     "WorkContinuationMode",
     "WorkDispositionAdmissionAttribution",
     "WorkDispositionFrontier",
@@ -743,6 +753,7 @@ __all__ = [
     "build_successor_cognitive_provider_request",
     "build_worker_handoff_request",
     "derive_capability_idempotency_key",
+    "derive_work_step_readiness",
     "derive_mechanical_capability_match_evaluation",
     "evaluate_authorization_applicability",
     "evaluate_authorization_use_policy",
