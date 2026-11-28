@@ -330,6 +330,24 @@ from .worker_result import (
 )
 
 
+from .plan_local_binding import (
+    AdmittedPlanOutput,
+    CandidatePlanOutput,
+    PlanLocalBinding,
+    admit_plan_output,
+    bind_admitted_plan_output,
+    build_plan_local_binding,
+    build_plan_local_binding_rule,
+)
+
+
+from .workstep_readiness import (
+    AdmittedDataDependency,
+    WorkStepReadiness,
+    derive_work_step_readiness,
+)
+
+
 def _seal_ir_type(base_type: type) -> None:
     base_name = base_type.__name__
 
@@ -375,6 +393,10 @@ for _ir_type in (
     BindingRuleAdmissionAttribution,
     CandidateBindingRule,
     AdmittedBindingRule,
+    CandidatePlanOutput,
+    AdmittedPlanOutput,
+    PlanLocalBinding,
+    AdmittedDataDependency,
     WorkLiteralInput,
     WorkSymbolicInput,
     WorkOutput,
@@ -478,6 +500,7 @@ for _ir_type in (
 del _ir_type, _seal_ir_type
 
 
+
 __all__ = [
     "IRR_CAPABILITY_MATCH_ENGINE_CONTRACT_VERSION",
     "IRR_CAPABILITY_MATCH_EVENT_NAMESPACE",
@@ -487,6 +510,8 @@ __all__ = [
     "IRR_MECHANICAL_CAPABILITY_MATCHER_VALUE",
     "MAX_HISTORY_PAGE_SIZE",
     "AdmittedBindingRule",
+    "AdmittedPlanOutput",
+    "AdmittedDataDependency",
     "AdmittedCapabilityCatalogSnapshot",
     "AdmittedCapabilityRequirement",
     "AdmittedHistoryRepository",
@@ -527,6 +552,8 @@ __all__ = [
     "BoundValue",
     "CandidateAttribution",
     "CandidateBindingRule",
+    "CandidatePlanOutput",
+    "PlanLocalBinding",
     "CandidateCapabilityCatalogSnapshot",
     "CandidateCapabilityRequirement",
     "CandidatePersistentDeduplicationContract",
@@ -682,6 +709,7 @@ __all__ = [
     "TemporalBasisRecord",
     "ValidationError",
     "WorkBindingFrontier",
+    "WorkStepReadiness",
     "WorkContinuationMode",
     "WorkDispositionAdmissionAttribution",
     "WorkDispositionFrontier",
@@ -711,6 +739,10 @@ __all__ = [
     "WorkerResultMaterial",
     "WorkerResultMaterialRole",
     "build_capability_invocation_request",
+    "admit_plan_output",
+    "bind_admitted_plan_output",
+    "build_plan_local_binding",
+    "build_plan_local_binding_rule",
     "build_capability_match_evaluation",
     "build_cognitive_provider_request",
     "build_deduplicated_capability_invocation_request",
@@ -721,6 +753,7 @@ __all__ = [
     "build_successor_cognitive_provider_request",
     "build_worker_handoff_request",
     "derive_capability_idempotency_key",
+    "derive_work_step_readiness",
     "derive_mechanical_capability_match_evaluation",
     "evaluate_authorization_applicability",
     "evaluate_authorization_use_policy",
