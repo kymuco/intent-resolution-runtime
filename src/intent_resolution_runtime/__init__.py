@@ -215,6 +215,11 @@ from .history_lineage import (
     ResolutionLineageView,
     reconstruct_resolution_lineage,
 )
+from .history_work_frontiers import (
+    ObservedResolutionWorkFrontiers,
+    ObservedWorkHistory,
+    reconstruct_work_history,
+)
 from .identity import RecordIdentity
 from .initial_resolution import (
     InitialResolutionFrontier,
@@ -671,6 +676,9 @@ __all__ = [
     "HistoryLineageIncompleteError",
     "ResolutionLineageView",
     "reconstruct_resolution_lineage",
+    "ObservedResolutionWorkFrontiers",
+    "ObservedWorkHistory",
+    "reconstruct_work_history",
     "HistoryIntegrityError",
     "HistoryPage",
     "HistoryPersistResult",
