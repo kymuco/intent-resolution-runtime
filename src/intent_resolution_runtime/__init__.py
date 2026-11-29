@@ -209,6 +209,11 @@ from .history_evidence import (
     HistoryEvidenceEntry,
     assemble_history_evidence,
 )
+from .history_projection import (
+    HistorySelection,
+    ObservedHistoryProjection,
+    reconstruct_history_projection,
+)
 from .history_readiness import (
     ObservedReadinessHistory,
     ObservedResolutionReadiness,
@@ -703,6 +708,9 @@ __all__ = [
     "ObservedLifecycleHistory",
     "ObservedDataflowHistory",
     "ObservedReadinessHistory",
+    "HistorySelection",
+    "ObservedHistoryProjection",
+    "reconstruct_history_projection",
     "ObservedResolutionReadiness",
     "reconstruct_readiness_history",
     "ObservedResolutionDataflow",
