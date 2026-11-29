@@ -215,6 +215,11 @@ from .history_lineage import (
     ResolutionLineageView,
     reconstruct_resolution_lineage,
 )
+from .history_governance_frontiers import (
+    ObservedCapabilityGovernance,
+    ObservedGovernanceHistory,
+    reconstruct_governance_history,
+)
 from .history_work_frontiers import (
     ObservedResolutionWorkFrontiers,
     ObservedWorkHistory,
@@ -678,6 +683,9 @@ __all__ = [
     "reconstruct_resolution_lineage",
     "ObservedResolutionWorkFrontiers",
     "ObservedWorkHistory",
+    "ObservedCapabilityGovernance",
+    "ObservedGovernanceHistory",
+    "reconstruct_governance_history",
     "reconstruct_work_history",
     "HistoryIntegrityError",
     "HistoryPage",
