@@ -198,7 +198,10 @@ from .history import (
     HistoryPersistResult,
     HistoryQuery,
     HistoryRecord,
+    HistoryReader,
+    HistoryReadLimitError,
     InMemoryAdmittedHistoryRepository,
+    read_history_records,
 )
 from .identity import RecordIdentity
 from .initial_resolution import (
@@ -653,7 +656,10 @@ __all__ = [
     "HistoryPersistResult",
     "HistoryQuery",
     "HistoryRecord",
+    "HistoryReader",
+    "HistoryReadLimitError",
     "InMemoryAdmittedHistoryRepository",
+    "read_history_records",
     "InMemoryCapabilityAttemptUseAdmissionRepository",
     "InformationNeed",
     "InformationNeedProposal",

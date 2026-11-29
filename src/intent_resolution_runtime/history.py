@@ -15,6 +15,10 @@ class HistoryIntegrityError(IntentIRError):
     """Raised when persisted history cannot preserve exact record identity/content."""
 
 
+class HistoryReadLimitError(IntentIRError):
+    """A bounded traversal could not exhaust the reader's exposed query."""
+
+
 class HistoryPersistResult(str, Enum):
     INSERTED = "inserted"
     ALREADY_PRESENT = "already_present"
@@ -170,6 +174,78 @@ class HistoryPage:
 
 
 @runtime_checkable
+class HistoryReader(Protocol):
+    """Read interface only; this does not certify a physically read-only backend."""
+
+    def get(self, identity: RecordIdentity) -> HistoryRecord | None: ...
+
+    def read(self, query: HistoryQuery) -> HistoryPage: ...
+
+
+def read_history_records(
+    reader: HistoryReader,
+    query: HistoryQuery,
+    *,
+    max_pages: int,
+    max_records: int,
+) -> tuple[HistoryRecord, ...]:
+    """Exhaust a bounded exposed query, or raise without returning partial results.
+
+    Identity order is mechanical, not chronology or active-lineage precedence.
+    The reader must expose a stable view for the duration of traversal. Exhaustion
+    is not a proof of a snapshot, admission, or global semantic completeness.
+    Reader exceptions propagate unchanged; no write or retry is requested.
+    """
+    if type(query) is not HistoryQuery:
+        raise ValidationError("query must be a HistoryQuery")
+    if type(max_pages) is not int or max_pages < 1:
+        raise ValidationError("max_pages must be a positive integer")
+    if type(max_records) is not int or max_records < 1:
+        raise ValidationError("max_records must be a positive integer")
+
+    records: list[HistoryRecord] = []
+    cursor = query.after_identity
+    for page_index in range(max_pages):
+        limit = min(query.limit, max_records - len(records))
+        page = reader.read(
+            HistoryQuery(
+                limit=limit,
+                record_type=query.record_type,
+                after_identity=cursor,
+            )
+        )
+        if type(page) is not HistoryPage:
+            raise HistoryIntegrityError("reader must return a HistoryPage")
+        if len(page.records) > limit:
+            raise HistoryIntegrityError("history page exceeds requested limit")
+        if not page.records and (page_index > 0 or page.next_after_identity is not None):
+            raise HistoryIntegrityError("history continuation returned an empty page")
+
+        for record in page.records:
+            # Reuse M3.1 exact-byte, schema and identity validation.
+            HistoryRecord(
+                identity=record.identity,
+                record_type=record.record_type,
+                canonical_record_bytes=record.canonical_record_bytes,
+            )
+            if query.record_type is not None and record.record_type != query.record_type:
+                raise HistoryIntegrityError("history page contains a different record type")
+            if cursor is not None and str(record.identity) <= str(cursor):
+                raise HistoryIntegrityError("history identities must strictly advance")
+            records.append(record)
+            cursor = record.identity
+
+        if page.next_after_identity is None:
+            return tuple(records)
+        if page.next_after_identity != cursor:
+            raise HistoryIntegrityError("history continuation must equal last record identity")
+        if len(records) == max_records:
+            raise HistoryReadLimitError("history record limit exhausted")
+
+    raise HistoryReadLimitError("history page limit exhausted")
+
+
+@runtime_checkable
 class AdmittedHistoryRepository(Protocol):
     """Minimum M3.1 persistence/replay mechanism for already-admitted IRR history.
 
@@ -250,5 +326,8 @@ __all__ = (
     "HistoryPersistResult",
     "HistoryQuery",
     "HistoryRecord",
+    "HistoryReader",
+    "HistoryReadLimitError",
+    "read_history_records",
     "InMemoryAdmittedHistoryRepository",
 )
