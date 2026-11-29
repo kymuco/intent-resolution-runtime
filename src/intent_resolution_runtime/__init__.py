@@ -203,6 +203,12 @@ from .history import (
     InMemoryAdmittedHistoryRepository,
     read_history_records,
 )
+from .history_evidence import (
+    HistoryEvidenceAssembly,
+    HistoryEvidenceBatch,
+    HistoryEvidenceEntry,
+    assemble_history_evidence,
+)
 from .identity import RecordIdentity
 from .initial_resolution import (
     InitialResolutionFrontier,
@@ -651,6 +657,10 @@ __all__ = [
     "GovernanceIntegrationError",
     "GovernancePort",
     "GovernanceReviewRequest",
+    "HistoryEvidenceAssembly",
+    "HistoryEvidenceBatch",
+    "HistoryEvidenceEntry",
+    "assemble_history_evidence",
     "HistoryIntegrityError",
     "HistoryPage",
     "HistoryPersistResult",
