@@ -209,6 +209,12 @@ from .history_evidence import (
     HistoryEvidenceEntry,
     assemble_history_evidence,
 )
+from .history_lineage import (
+    HistoryLineageConflictError,
+    HistoryLineageIncompleteError,
+    ResolutionLineageView,
+    reconstruct_resolution_lineage,
+)
 from .identity import RecordIdentity
 from .initial_resolution import (
     InitialResolutionFrontier,
@@ -661,6 +667,10 @@ __all__ = [
     "HistoryEvidenceBatch",
     "HistoryEvidenceEntry",
     "assemble_history_evidence",
+    "HistoryLineageConflictError",
+    "HistoryLineageIncompleteError",
+    "ResolutionLineageView",
+    "reconstruct_resolution_lineage",
     "HistoryIntegrityError",
     "HistoryPage",
     "HistoryPersistResult",
