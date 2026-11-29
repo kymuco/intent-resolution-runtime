@@ -209,6 +209,11 @@ from .history_evidence import (
     HistoryEvidenceEntry,
     assemble_history_evidence,
 )
+from .history_dataflow import (
+    ObservedDataflowHistory,
+    ObservedResolutionDataflow,
+    reconstruct_dataflow_history,
+)
 from .history_lifecycle_frontiers import (
     ObservedLifecycleHistory,
     ObservedResolutionLifecycle,
@@ -691,6 +696,9 @@ __all__ = [
     "ObservedCapabilityGovernance",
     "ObservedGovernanceHistory",
     "ObservedLifecycleHistory",
+    "ObservedDataflowHistory",
+    "ObservedResolutionDataflow",
+    "reconstruct_dataflow_history",
     "ObservedResolutionLifecycle",
     "reconstruct_lifecycle_history",
     "reconstruct_governance_history",
