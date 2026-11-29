@@ -209,6 +209,11 @@ from .history_evidence import (
     HistoryEvidenceEntry,
     assemble_history_evidence,
 )
+from .history_lifecycle_frontiers import (
+    ObservedLifecycleHistory,
+    ObservedResolutionLifecycle,
+    reconstruct_lifecycle_history,
+)
 from .history_lineage import (
     HistoryLineageConflictError,
     HistoryLineageIncompleteError,
@@ -685,6 +690,9 @@ __all__ = [
     "ObservedWorkHistory",
     "ObservedCapabilityGovernance",
     "ObservedGovernanceHistory",
+    "ObservedLifecycleHistory",
+    "ObservedResolutionLifecycle",
+    "reconstruct_lifecycle_history",
     "reconstruct_governance_history",
     "reconstruct_work_history",
     "HistoryIntegrityError",
