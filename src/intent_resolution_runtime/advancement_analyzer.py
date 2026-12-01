@@ -1,4 +1,4 @@
-"""G7B.2B.1: read-only frontier diagnostics for the last observed resolution."""
+"""G7B.2B.2: conditional work, lifecycle and successor diagnostics."""
 
 from __future__ import annotations
 
@@ -9,7 +9,11 @@ from .advancement_contract import (
     AdvancementOpportunity,
     AdvancementPrerequisite as P,
 )
+from .context import ContextEnvelope
+from .errors import ValidationError
+from .history import HistoryIntegrityError
 from .history_evidence import HistoryEvidenceAssembly
+from .history_lineage import HistoryLineageIncompleteError, _decode
 from .history_projection import (
     HistorySelection,
     ObservedHistoryProjection,
@@ -18,7 +22,32 @@ from .history_projection import (
 from .identity import RecordIdentity
 from .initial_resolution import InitialResolutionFrontierKind as I
 from .resolution import ResolvedIntent
+from .successor_semantic_resolution import (
+    SuccessorResolutionFrontierKind as S,
+    orchestrate_successor_resolution,
+)
 from .work_disposition import WorkDispositionFrontierKind as W
+
+
+@dataclass(frozen=True, slots=True)
+class SuccessorBranchSelection:
+    """Explicit analysis scope, not a selection for execution or disclosure."""
+
+    predecessor_identity: RecordIdentity
+    context_identity: RecordIdentity
+    continuation_identities: tuple[RecordIdentity, ...]
+
+    def __post_init__(self) -> None:
+        if (type(self.predecessor_identity) is not RecordIdentity
+                or type(self.context_identity) is not RecordIdentity):
+            raise ValidationError("exact successor branch identity anchors required")
+        values = self.continuation_identities
+        if (type(values) is not tuple or not values
+                or any(type(value) is not RecordIdentity for value in values)):
+            raise ValidationError("nonempty exact continuation identities required")
+        if len(set(values)) != len(values):
+            raise ValidationError("duplicate continuation identity")
+        object.__setattr__(self, "continuation_identities", tuple(sorted(values, key=str)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,15 +60,17 @@ class AdvancementAnalysis:
     @property
     def limitations(self) -> tuple[str, ...]:
         return self.projection.limitations + (
-            "LIFECYCLE_AND_SUCCESSOR_ANALYSIS_DEFERRED",
+            "SUCCESSOR_SELECTION_NOT_AUTHENTICATED",
+            "PROVIDER_COMMITMENT_STATE_UNVERIFIED",
             "NO_TRANSITION_SELECTED_OR_AUTHORIZED",
         )
 
 
 def analyze_advancement(
     evidence: HistoryEvidenceAssembly, selection: HistorySelection,
+    *, successor_branch: SuccessorBranchSelection | None = None,
 ) -> AdvancementAnalysis:
-    """Replay native history and describe B.1 opportunities only.
+    """Replay native history and describe conditional advancement opportunities.
 
     The entire explicit selected slice is the conservative evidence basis of
     each diagnostic, plus its separately observed context anchor. Subjects
@@ -47,8 +78,11 @@ def analyze_advancement(
     Absence within the slice is not global absence. No transition is selected,
     no new context is invented and no callbacks or repositories are accepted.
     Earlier observed resolutions remain in the projection but are never
-    offered new work by this analyzer. Lifecycle/successor actions are deferred.
+    offered new work by this analyzer. Explicit branch selection permits analysis
+    of a candidate-free successor frontier, never an actual provider call.
     """
+    if successor_branch is not None and type(successor_branch) is not SuccessorBranchSelection:
+        raise ValidationError("exact SuccessorBranchSelection required")
     projection = reconstruct_history_projection(evidence, selection)
     work_history = projection.readiness.dataflow_history.lifecycle_history.governance_history.work_history
     initial = work_history.initial_resolution
@@ -60,9 +94,11 @@ def analyze_advancement(
 
     def emit(kind, *, predecessor=None, context=None, plan=None, step=None,
              subjects=(), blockers=(), material=()):
-        context = selection.initial_context_identity if context is None else context
+        if context is None and kind is not K.SUCCESSOR_BRANCH_PREPARATION:
+            context = selection.initial_context_identity
         basis = set(selection.explicit_identities)
-        basis.add(context)
+        if context is not None:
+            basis.add(context)
         result.append(AdvancementOpportunity(
             kind=kind,
             intent_request_identity=selection.request_identity,
@@ -84,19 +120,93 @@ def analyze_advancement(
     if initial.kind in initial_kinds:
         emit(initial_kinds[initial.kind], subjects=tuple(c.identity for c in initial.candidate_inputs))
 
+    if successor_branch is not None and (
+        type(tail) is not ResolvedIntent or successor_branch.predecessor_identity != tail.identity
+    ):
+        raise ValidationError("successor branch must target the last observed ResolvedIntent")
     if type(tail) is not ResolvedIntent:
         return AdvancementAnalysis(projection, tuple(result))
 
     entry = next(item for item in projection.resolutions
                  if item.dataflow.lifecycle.lifecycle.predecessor.identity == tail.identity)
     lifecycle = entry.dataflow.lifecycle.lifecycle
-    if (lifecycle.unconsumed_continuation_inputs or lifecycle.reentry_pending_sources
-            or lifecycle.reentry_ambiguity_source_identities or projection.successor_frontiers):
-        # Only a pending branch belonging to the last observed output matters.
-        if (lifecycle.unconsumed_continuation_inputs or lifecycle.reentry_pending_sources
-                or lifecycle.reentry_ambiguity_source_identities
-                or any(f.predecessor.identity == tail.identity for f in projection.successor_frontiers)):
-            common.add("CONTINUATION_REVIEW_REQUIRED")
+    # Missing Outcome is not proof of dispatch, failure or retry eligibility.
+    for attempt in lifecycle.outcome_pending_attempts:
+        emit(K.OUTCOME_RECONCILIATION, predecessor=tail.identity,
+             context=tail.context_envelope_identity, subjects=(attempt.identity,),
+             material=(P.OUTCOME_EVIDENCE,))
+
+    unknown = {outcome.identity for outcome in lifecycle.material_unknown_outcomes}
+    interrupted = {outcome.identity for outcome in lifecycle.interrupted_outcomes}
+    for identity in sorted(unknown | interrupted, key=str):
+        blockers = ()
+        if identity in unknown:
+            blockers += ("MATERIAL_OUTCOME_UNKNOWN",)
+        if identity in interrupted:
+            blockers += ("OUTCOME_INTERRUPTED",)
+        emit(K.MATERIAL_UNCERTAINTY_REVIEW, predecessor=tail.identity,
+             context=tail.context_envelope_identity, subjects=(identity,),
+             blockers=blockers, material=(P.OUTCOME_EVIDENCE,))
+
+    branch_blockers = set()
+    if lifecycle.reentry_ambiguity_source_identities:
+        branch_blockers.add("CONTINUATION_REENTRY_AMBIGUOUS")
+    if lifecycle.reentry_pending_sources:
+        branch_blockers.add("CONTINUATION_REENTRY_PENDING")
+    for source in lifecycle.reentry_pending_sources:
+        emit(K.CONTINUATION_REENTRY, predecessor=tail.identity,
+             context=tail.context_envelope_identity, subjects=(source.identity,),
+             blockers=("CONTINUATION_REENTRY_AMBIGUOUS",)
+             if lifecycle.reentry_ambiguity_source_identities else ())
+
+    available = {item.identity: item for item in lifecycle.unconsumed_continuation_inputs}
+    pending = tuple(f for f in projection.successor_frontiers
+                    if f.predecessor.identity == tail.identity
+                    and f.kind is not S.RESOLUTION_OUTPUT_AVAILABLE)
+
+    def branch_key(frontier):
+        return (frontier.context_envelope_identity,
+                tuple(sorted((item.identity for item in frontier.continuation_inputs), key=str)))
+
+    if successor_branch is not None:
+        if not set(successor_branch.continuation_identities) <= set(available):
+            raise ValidationError("successor branch requires exact unconsumed selected inputs")
+        context_record = next((r for r in projection.evidence.records
+                               if r.identity == successor_branch.context_identity), None)
+        if context_record is None:
+            raise HistoryLineageIncompleteError("missing explicit successor context")
+        if context_record.record_type != ContextEnvelope.SCHEMA:
+            raise HistoryIntegrityError("explicit successor context has wrong schema")
+        context = _decode(context_record, ContextEnvelope.from_json_bytes)
+        inputs = tuple(available[i] for i in successor_branch.continuation_identities)
+        key = (context.identity, successor_branch.continuation_identities)
+        if pending and not any(branch_key(f) == key for f in pending):
+            raise ValidationError("new branch would bypass an observed successor candidate")
+        if not pending:
+            pending = (orchestrate_successor_resolution(tail, context, inputs),)
+
+    if len(pending) > 1:
+        branch_blockers.add("COMPETING_SUCCESSOR_BRANCHES")
+    if pending:
+        kinds = {
+            S.RESOLUTION_INPUT_REQUIRED: K.SUCCESSOR_PROPOSAL,
+            S.ADMISSION_REQUIRED: K.SUCCESSOR_ADMISSION,
+            S.ADJUDICATION_REQUIRED: K.SUCCESSOR_ADJUDICATION,
+        }
+        for frontier in pending:
+            emit(kinds[frontier.kind], predecessor=tail.identity,
+                 context=frontier.context_envelope_identity,
+                 subjects=tuple(item.identity for item in frontier.continuation_inputs)
+                 + tuple(item.identity for item in frontier.candidate_inputs),
+                 blockers=tuple(branch_blockers))
+    elif available:
+        # Subjects are the available set to review, not an inferred branch.
+        emit(K.SUCCESSOR_BRANCH_PREPARATION, predecessor=tail.identity,
+             subjects=tuple(available), blockers=tuple(branch_blockers),
+             material=(P.CONTEXT_SELECTION, P.CONTINUATION_SELECTION))
+
+    if available or lifecycle.reentry_pending_sources or lifecycle.reentry_ambiguity_source_identities or pending:
+        common.add("CONTINUATION_REVIEW_REQUIRED")
 
     work = entry.dataflow.lifecycle.governance.work
     disposition = work.disposition
@@ -197,4 +307,4 @@ def analyze_advancement(
     return AdvancementAnalysis(projection, tuple(result))
 
 
-__all__ = ("AdvancementAnalysis", "analyze_advancement")
+__all__ = ("SuccessorBranchSelection", "AdvancementAnalysis", "analyze_advancement")
