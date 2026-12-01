@@ -1,10 +1,11 @@
-"""G7B.2C.1 — pure preparation of exact mechanical evaluation material."""
+"""G7B.2C.1/C.2 — pure mechanical preparation, never authority or admission."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from .advancement_analyzer import analyze_advancement
+from .attempt import AttemptBoundInput
 from .advancement_contract import AdvancementKind as K, AdvancementOpportunity
 from .binding import BindingAttribution, BindingInput, BindingIssue, BoundValue, evaluate_binding
 from .binding_rule_admission import AdmittedBindingRule
@@ -14,13 +15,16 @@ from .capability_evaluation_derivation import (
     derive_mechanical_capability_match_evaluation,
 )
 from .capability_requirement_admission import AdmittedCapabilityRequirement
+from .capability_match_evaluation import CapabilityMatchEvaluation
 from .errors import ValidationError
+from .governance import Authorization
 from .history import HistoryIntegrityError
 from .history_evidence import HistoryEvidenceAssembly
 from .history_lineage import HistoryLineageIncompleteError, _decode
 from .history_projection import HistorySelection
 from .identity import RecordIdentity
 from .intent import StableRef
+from .work_proposal import ProposedWorkStep, WorkProposal, WorkProposalAttribution, WorkProposalMaterial
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +48,7 @@ class PreparedMechanicalEvaluation:
         )
 
 
-def _replay(evidence, selection, opportunity, kind):
+def _replay_analysis(evidence, selection, opportunity, kind):
     if type(opportunity) is not AdvancementOpportunity or opportunity.kind is not kind:
         raise ValidationError("exact matching mechanical opportunity required")
     analysis = analyze_advancement(evidence, selection)
@@ -52,6 +56,11 @@ def _replay(evidence, selection, opportunity, kind):
         raise ValidationError("opportunity differs from reconstructed analysis")
     if opportunity.semantic_blockers:
         raise ValidationError("mechanical opportunity has semantic blockers")
+    return analysis
+
+
+def _replay(evidence, selection, opportunity, kind):
+    analysis = _replay_analysis(evidence, selection, opportunity, kind)
     return {r.identity: r for r in analysis.projection.evidence.records}
 
 
@@ -132,6 +141,141 @@ def prepare_capability_evaluation(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class PreparedWorkProposal:
+    """One exact proposal prepared for independent Host review."""
+
+    opportunity: AdvancementOpportunity
+    material_identities: tuple[RecordIdentity, ...]
+    output: WorkProposal
+
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        return (
+            "MATERIAL_SELECTION_AND_PROVENANCE_UNVERIFIED",
+            "CURRENT_ACTIVE_TIP_UNVERIFIED",
+            "SOURCE_COVERAGE_UNVERIFIED",
+            "CROSS_STORE_SNAPSHOT_UNVERIFIED",
+            "CURRENT_AUTHORITY_UNVERIFIED",
+            "RESULT_ADMISSION_NOT_ESTABLISHED",
+            "GOVERNANCE_NOT_INVOKED",
+            "EXECUTION_NOT_AUTHORIZED",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedInitialAttemptMaterial:
+    """Noncanonical input material; deliberately not a CapabilityAttempt."""
+
+    opportunity: AdvancementOpportunity
+    material_identities: tuple[RecordIdentity, ...]
+    capability_evaluation: CapabilityMatchEvaluation
+    step_ref: StableRef
+    bound_inputs: tuple[AttemptBoundInput, ...]
+    historical_authorizations: tuple[Authorization, ...]
+
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        return (
+            "MATERIAL_SELECTION_AND_PROVENANCE_UNVERIFIED",
+            "CURRENT_ACTIVE_TIP_UNVERIFIED",
+            "SOURCE_COVERAGE_UNVERIFIED",
+            "CROSS_STORE_SNAPSHOT_UNVERIFIED",
+            "CURRENT_AUTHORITY_UNVERIFIED",
+            "AUTHORIZATION_APPLICABILITY_NOT_ESTABLISHED",
+            "ATTEMPT_NOT_CONSTRUCTED_OR_ADMITTED",
+            "USE_ADMISSION_AND_DISPATCH_UNVERIFIED",
+            "EXECUTION_NOT_AUTHORIZED",
+        )
+
+
+def _target(analysis, opportunity):
+    entry = next(
+        (item for item in analysis.projection.resolutions
+         if item.dataflow.lifecycle.lifecycle.predecessor.identity == opportunity.predecessor_identity),
+        None,
+    )
+    if entry is None:
+        raise ValidationError("exact selected resolution required")
+    governance = entry.dataflow.lifecycle.governance.governance
+    if governance is None or governance.work_plan.identity != opportunity.work_plan_identity:
+        raise ValidationError("exact selected WorkPlan required")
+    matches = tuple(e for e in governance.capability_evaluations
+                    if e.requirement.step_ref == opportunity.step_ref)
+    if len(matches) != 1:
+        raise ValidationError("exact selected capability evaluation required")
+    return entry, governance, matches[0]
+
+
+def prepare_work_proposal(
+    evidence: HistoryEvidenceAssembly,
+    selection: HistorySelection,
+    opportunity: AdvancementOpportunity,
+    *,
+    evaluation_identity: RecordIdentity,
+    authority_material_identities: tuple[RecordIdentity, ...],
+    attribution: WorkProposalAttribution,
+    description: str,
+) -> PreparedWorkProposal:
+    """Prepare one explicitly chosen WorkStep proposal, without governance."""
+    analysis = _replay_analysis(evidence, selection, opportunity, K.GOVERNANCE_PROPOSAL)
+    _, governance, evaluation = _target(analysis, opportunity)
+    if (type(evaluation_identity) is not RecordIdentity
+            or evaluation.identity != evaluation_identity
+            or opportunity.subject_identities != (evaluation_identity,)
+            or opportunity.step_ref not in governance.proposal_disposition_required_step_refs):
+        raise ValidationError("exact pending proposal evaluation required")
+    records = {r.identity: r for r in analysis.projection.evidence.records}
+    material = tuple(_observed(records, i, WorkProposalMaterial)
+                     for i in _ids(authority_material_identities))
+    result = WorkProposal(
+        attribution=attribution,
+        work_plan=governance.work_plan,
+        proposed_steps=(ProposedWorkStep(evaluation.requirement.step_ref, evaluation),),
+        authority_material=material,
+        description=description,
+    )
+    return PreparedWorkProposal(
+        opportunity, _ids((evaluation_identity, *authority_material_identities)), result,
+    )
+
+
+def prepare_initial_attempt_material(
+    evidence: HistoryEvidenceAssembly,
+    selection: HistorySelection,
+    opportunity: AdvancementOpportunity,
+    *,
+    evaluation_identity: RecordIdentity,
+    authorization_identities: tuple[RecordIdentity, ...],
+) -> PreparedInitialAttemptMaterial:
+    """Prepare exact selected inputs only; Host must establish applicability.
+
+    No Attempt occurrence, new Authorization, applicability assertion or
+    invocation request is created. Historical grants are not current grants.
+    The entire selected set covering the step must be preserved.
+    """
+    analysis = _replay_analysis(evidence, selection, opportunity, K.INITIAL_ATTEMPT)
+    entry, governance, evaluation = _target(analysis, opportunity)
+    if type(evaluation_identity) is not RecordIdentity or evaluation.identity != evaluation_identity:
+        raise ValidationError("exact selected attempt evaluation required")
+    grants = tuple(sorted(
+        (grant for grant in governance.authorizations
+         if evaluation.requirement.step_ref in grant.authorized_step_refs),
+        key=lambda grant: str(grant.identity),
+    ))
+    if not grants or _ids(authorization_identities) != tuple(grant.identity for grant in grants):
+        raise ValidationError("exact selected historical authorization set required")
+    readiness = next(item for item in entry.steps if item.step_ref == evaluation.requirement.step_ref)
+    if not readiness.ready_for_attempt:
+        raise ValidationError("native WorkStep readiness blocked")
+    return PreparedInitialAttemptMaterial(
+        opportunity, _ids((evaluation_identity, *authorization_identities)),
+        evaluation, evaluation.requirement.step_ref, readiness.bound_inputs, grants,
+    )
+
+
 __all__ = (
     "PreparedMechanicalEvaluation", "prepare_binding_evaluation", "prepare_capability_evaluation",
+    "PreparedWorkProposal", "PreparedInitialAttemptMaterial",
+    "prepare_work_proposal", "prepare_initial_attempt_material",
 )
