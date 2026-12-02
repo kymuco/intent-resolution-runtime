@@ -95,9 +95,25 @@ def test_dependency_incomplete_context_rejected():
 
 
 def test_foreign_context_record_not_promoted():
-    foreign = next(r for r in _context(_request("foreign")).records if type(r) is ClaimRecord)
+    foreign_context = _context(_request("foreign"), "foreign")
+    foreign = next(r for r in foreign_context.records if type(r) is ClaimRecord)
+    assert foreign_context.intent_request_identity != CTX.intent_request_identity
+    assert foreign.identity not in {record.identity for record in CTX.records}
     with pytest.raises(ValidationError, match="only records from the exact ContextEnvelope"):
         initial(initial_graph(extra=(foreign,)), proposed_context_identities=(foreign.identity,))
+
+
+def test_identical_claim_in_distinct_context_is_same_record():
+    other_context = _context(_request("foreign"), "primary")
+    shared = next(r for r in other_context.records if type(r) is ClaimRecord)
+    assert other_context.intent_request_identity != CTX.intent_request_identity
+    assert other_context.identity != CTX.identity
+    assert shared.identity == CLAIM.identity
+    assert shared.canonical_bytes() == CLAIM.canonical_bytes()
+    result = initial(initial_graph(extra=(shared,)), proposed_context_identities=(shared.identity,))
+    assert result.request.context_envelope_identity == CTX.identity
+    assert result.request.context_records == (CLAIM,)
+    assert "DISCLOSURE_NOT_AUTHORIZED" in result.limitations
 
 
 @pytest.mark.parametrize("bad", [[], (CLAIM.identity, CLAIM.identity), ("wrong",)])
