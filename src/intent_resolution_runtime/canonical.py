@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -21,7 +22,22 @@ def _reject_nonfinite_constant(value: str) -> None:
     raise SerializationError(f"non-finite JSON number is not allowed: {value}")
 
 
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+_ESCAPE = re.compile(r'["\\\x00-\x1f]')
+_ESCAPES = {chr(code): f"\\u{code:04x}" for code in range(32)}
+_ESCAPES.update({'"': '\\"', "\\": "\\\\"})
+
+
+def _escape_match(match: re.Match[str]) -> str:
+    return _ESCAPES[match.group(0)]
+
+
 def _require_unicode_scalars(value: str, *, field: str) -> None:
+    # Preserve the legacy iteration semantics for str subclasses.
+    if type(value) is str:
+        if not value.isascii() and _SURROGATE.search(value) is not None:
+            raise SerializationError(f"{field} contains a Unicode surrogate code point")
+        return
     for character in value:
         codepoint = ord(character)
         if 0xD800 <= codepoint <= 0xDFFF:
@@ -53,6 +69,10 @@ def parse_json_object(data: bytes | bytearray | memoryview) -> dict[str, Any]:
 
 def _encode_string(value: str) -> str:
     _require_unicode_scalars(value, field="canonical string")
+    if type(value) is str:
+        # The regex scans in native code; replacement runs only for escapes.
+        # Do not use json.dumps: short escapes differ from M1.2.
+        return '"' + _ESCAPE.sub(_escape_match, value) + '"'
     encoded: list[str] = ['"']
     for character in value:
         codepoint = ord(character)
