@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Any, ClassVar, cast
 
 from .attempt import CapabilityAttempt
+from ._record_computation import _CanonicalRecordComputation
 from .canonical import canonical_json_bytes, parse_json_object
 from .context import EvidenceRelation, SourceAttribution
 from .errors import SerializationError, ValidationError
@@ -88,17 +89,21 @@ def _normalize_identities(value: object, *, field: str) -> tuple[RecordIdentity,
     return tuple(sorted(items, key=str))
 
 
-class _CanonicalOutcomeRecord:
+class _CanonicalOutcomeRecord(_CanonicalRecordComputation):
     __slots__ = ()
 
     def to_primitive(self) -> dict[str, object]:
         raise NotImplementedError
 
     def canonical_bytes(self) -> bytes:
+        if type(self) in (CapabilityOutcome,):
+            return self._memoized_computation(self.to_primitive())[0]
         return canonical_json_bytes(self.to_primitive())
 
     @property
     def identity(self) -> RecordIdentity:
+        if type(self) in (CapabilityOutcome,):
+            return self._memoized_identity(self.to_primitive())
         return identity_for_bytes(self.canonical_bytes())
 
 

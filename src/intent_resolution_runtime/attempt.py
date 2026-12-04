@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, cast
 
 from .binding import BoundValue
+from ._record_computation import _CanonicalRecordComputation
 from .canonical import canonical_json_bytes, parse_json_object
 from .capability_match import CapabilityMatch
 from .capability_match_evaluation import (
@@ -74,17 +75,21 @@ def _expect_exact_keys(
         raise SerializationError(f"{field} has invalid fields ({', '.join(detail)})")
 
 
-class _CanonicalAttemptRecord:
+class _CanonicalAttemptRecord(_CanonicalRecordComputation):
     __slots__ = ()
 
     def to_primitive(self) -> dict[str, object]:
         raise NotImplementedError
 
     def canonical_bytes(self) -> bytes:
+        if type(self) in (CapabilityAttempt,):
+            return self._memoized_computation(self.to_primitive())[0]
         return canonical_json_bytes(self.to_primitive())
 
     @property
     def identity(self) -> RecordIdentity:
+        if type(self) in (CapabilityAttempt,):
+            return self._memoized_identity(self.to_primitive())
         return identity_for_bytes(self.canonical_bytes())
 
 
